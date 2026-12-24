@@ -198,6 +198,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--pub)}
 .sw[aria-pressed=true]{border-color:var(--pub);background:var(--pubw)}
 .last{background:var(--sun);color:#2a1a00;border:0;border-radius:12px;min-height:52px;padding:8px 20px;font-weight:700;font-size:19px;margin-left:auto}
 .last:not([hidden])+img{margin-left:0}
+::highlight(tts){background:#ffe066;color:#1d2a20;text-decoration:underline}
+.note{grid-column:2/4;font-size:16px;color:var(--bad)}
 .teach{border-top:1px solid var(--line);padding-top:18px}
 @media(min-width:1600px){:root{--k:1.3}main{width:min(1500px,100% - 80px)}.acts .b{font-size:23px;min-height:62px;min-width:160px}.meta,.hint{font-size:20px}.lessons{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1100px){.kai#ttl{font-size:clamp(28px,5.4vw,56px)}}
@@ -270,6 +272,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--pub)}
 <div class="row"><label for="oc">每題選項數</label><input type="range" id="oc" min="2" max="20" step="1"><output id="oc-o"></output></div>
 <div class="row"><label for="rate">語音速度</label><input type="range" id="rate" min="0.5" max="1.5" step="0.1"><output id="rate-o"></output></div>
 <div class="row"><label for="voice">選擇語音</label><select id="voice"></select></div>
+<div class="row"><span>朗讀標示</span><button class="b" id="hlb" aria-pressed="false"></button><span class="note" id="hl-n" role="status" hidden>這個語音不支援，請換一個語音。</span></div>
+<div class="row"><span>計時</span><button class="b" id="ck" aria-pressed="false"></button></div>
 <div class="row"><span>試聽</span><button class="b" id="test">播放測試語音</button></div>
 <div class="acts"><button class="b main" id="set-x">完成</button></div></div></dialog>
 
@@ -290,7 +294,7 @@ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math
 const HAN=/[\u3007\u4e00-\u9fff]/;
 const SPK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.500-4zM14 3.200v2.100a7 7 0 0 1 0 13.400v2.100a9 9 0 0 0 0-17.600z"/></svg>';
 // 偏好設定只記在這台裝置
-const P=Object.assign({zy:null,fs:30,oc:4,rate:1,voice:'',d:0,last:''},(()=>{try{return JSON.parse(localStorage.getItem('ciyu')||'{}')}catch(e){return{}}})());
+const P=Object.assign({zy:null,fs:30,oc:4,rate:1,voice:'',d:0,last:'',hl:false,ck:false},(()=>{try{return JSON.parse(localStorage.getItem('ciyu')||'{}')}catch(e){return{}}})());
 const save=()=>{try{localStorage.setItem('ciyu',JSON.stringify(P))}catch(e){}};
 
 /* 題目：t=[前,詞,後]，z=每字的讀音序號（36 進位），對應注音字體的字型變體 */
@@ -368,7 +372,7 @@ function options(q){
 function start(mode,read,items){
   S.mode=mode;S.read=read;S.review=!!items;S.i=0;S.wrong=new Map();S.locked=false;S.res=null;S.sel=null;
   S.q=items||(mode==='instant'?shuffle(pool()):pool());
-  S.ans=S.q.map(()=>null);S.opts=S.q.map(options);
+  S.ans=S.q.map(()=>null);S.opts=S.q.map(options);S.miss=S.q.map(()=>0);S.gone=S.q.map(()=>[]);S.placed=null;S.hold=false;
   for(const i of['game-t','lt']){$(i).innerHTML=`第${NUM[lessonOf()[0]]}課　<span></span>`;setZ($(i).lastChild,lessonOf()[1])}
   $('tag').textContent=[mode==='exam'?'交卷版':'練習版',diffName(),read?'有報讀':'沒有報讀',S.review?'錯題回顧':''].filter(Boolean).join('・');
   setZ($('hint'),'把詞語拖到空格，或先點詞語，再點空格。');
@@ -380,7 +384,7 @@ for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>{audio();con
 const cur=()=>S.q[S.i];
 function draw(){
   const q=cur(),ex=S.mode==='exam',a=ex?S.ans[S.i]:null,r=S.res&&S.res[S.i];
-  S.sel=null;S.busy=false;
+  S.sel=null;S.busy=S.hold=false;
   $('hint').hidden=S.i>0;const na=S.ans.filter(Boolean).length;$('done').textContent=ex&&!S.locked?`已寫 ${na} 題`:'';
   $('submit').classList.toggle('main',S.i===S.q.length-1||na===S.q.length);$('nextq').classList.toggle('main',S.i<S.q.length-1);
   $('num').textContent=`第 ${S.i+1} 題，共 ${S.q.length} 題`;$('pbar').style.width=(S.i+1)/S.q.length*100+'%';
@@ -388,7 +392,7 @@ function draw(){
   box.innerHTML=`<div>${show(q.s)}<span class="zone${a?' full':''}" id="zone" tabindex="0" role="button" aria-label="${a?'已填：'+esc(a.txt):'空格'}">${a?show(a):''}</span>${show(q.e)}${S.read?`<button class="say" id="say" aria-label="朗讀句子">${SPK}</button>`:''}</div><div class="fb" id="fb" role="status"></div>`;
   if(r)setZ($('fb'),r.ok?'答對了！':'答錯了');
   $('bank').className='bank'+(S.locked?' off':'');
-  $('bank').innerHTML=S.opts[S.i].map((w,k)=>`<button class="tok${a&&a.txt===w.txt?' used':''}" data-k="${k}">${show(w)}</button>`).join('');
+  $('bank').innerHTML=S.opts[S.i].map((w,k)=>`<button class="tok${a&&a.txt===w.txt?' used':''}" data-k="${k}"${S.gone[S.i].includes(k)?' hidden':''}>${show(w)}</button>`).join('');
   $('again').hidden=$('next').hidden=true;
   $('prev').disabled=S.i===0;$('nextq').disabled=S.i===S.q.length-1;$('clear').disabled=$('submit').disabled=S.locked;
 }
@@ -406,7 +410,7 @@ function put(k){
   if(S.locked||S.busy)return;
   const w=S.opts[S.i][k],q=cur();
   if(S.mode==='exam'){S.ans[S.i]=w;draw();return}
-  S.busy=true;S.placed=w;S.sel=null;
+  S.busy=S.hold=true;S.placed=w;S.sel=null;
   const box=$('sent'),z=$('zone'),ok=w.txt===q.w.txt,id=S.i,run=S.t0;
   const alive=()=>S.i===id&&S.t0===run&&!$('game').hidden;
   z.innerHTML=show(w);z.classList.add('full');$('bank').classList.add('off');box.classList.remove('wait');
@@ -414,13 +418,18 @@ function put(k){
   $('bank').children[k].classList.add('used');$('bank').children[k].classList.remove('sel');
   if(ok){
     ding();
-    const done=()=>{if(!alive())return;if(S.i===S.q.length-1)finish();else{$('next').hidden=false;$('again').hidden=!S.read;$('next').focus({preventScroll:true})}};
-    S.read?speak(voiceText(...S.full),()=>setTimeout(done,250)):setTimeout(done,350);
+    const done=()=>{if(!alive())return;S.hold=false;if(S.i===S.q.length-1)finish();else{$('next').hidden=false;$('again').hidden=!S.read;$('next').focus({preventScroll:true})}};
+    S.read?sayAll(()=>setTimeout(done,250)):setTimeout(done,350);
   }else{
     buzz();if(!S.wrong.has(q.no))S.wrong.set(q.no,{q,u:w});
-    setTimeout(()=>{if(!alive())return;S.busy=false;S.placed=null;z.innerHTML='';$('fb').innerHTML='';z.classList.remove('full');box.classList.remove('wrong');$('bank').classList.remove('off');$('bank').children[k].classList.remove('used')},1000);
+    // 第一次答錯：念出（或多留一會兒）放錯詞語的整句；第二次起：拿掉這個錯誤選項
+    const first=!S.miss[id]++,op=S.opts[id];
+    const back=()=>{if(!alive())return;if(!first&&S.opts[id]===op)S.gone[id].push(k);const f=document.activeElement===z;S.placed=null;box.classList.remove('wrong');draw();if(f)$('zone').focus({preventScroll:true})};
+    first&&S.read?setTimeout(()=>{if(alive())sayAll(()=>setTimeout(back,300))},350):setTimeout(back,first?2000:1000);
   }
 }
+// 念完整句再繼續；中途被其他語音打斷時，仍會在時限後繼續
+function sayAll(f){let n=0;const go=()=>{if(!n++)f()},t=voiceText(...S.full);speak(t,go,0);setTimeout(go,3000+t.length*650/P.rate)}
 function select(k){
   S.sel=S.sel===k?null:k;
   [...$('bank').children].forEach((b,i)=>b.classList.toggle('sel',i===S.sel));
@@ -459,14 +468,14 @@ document.addEventListener('pointerup',drop);document.addEventListener('pointerca
 $('bank').onclick=e=>{const t=e.target.closest('.tok');if(!t||skip||S.locked||S.busy)return;const k=+t.dataset.k;select(k);if(S.read&&S.sel!=null)speak(voiceText(S.opts[S.i][k]))};
 $('sent').onclick=e=>{
   if(skip)return;
-  if(e.target.closest('#say')){sayBlank();return}
+  if(e.target.closest('#say')){if(!S.hold)sayBlank();return}
   if(!e.target.closest('#zone'))return;
   if(S.sel!=null)put(S.sel);else if(S.mode==='exam'&&S.ans[S.i])clearAns();
 };
 $('sent').onkeydown=e=>{if(e.target.id==='zone'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.target.click()}};
-function sayBlank(){const q=cur(),a=S.mode==='exam'?S.ans[S.i]:S.placed;if(a)speak(voiceText(q.s,a,q.e));else speak(voiceText(q.s),()=>setTimeout(()=>speak(voiceText(q.e)),260))}
+function sayBlank(){const q=cur(),a=S.mode==='exam'?S.ans[S.i]:S.placed;if(a)speak(voiceText(q.s,a,q.e),null,0);else speak(voiceText(q.s),()=>setTimeout(()=>speak(voiceText(q.e),null,q.s.txt.length),260),0)}
 $('next').onclick=()=>{hush();S.placed=null;S.i++;draw()};
-$('again').onclick=()=>speak(voiceText(...S.full));
+$('again').onclick=()=>speak(voiceText(...S.full),null,0);
 $('prev').onclick=()=>{hush();if(S.i>0){S.i--;draw()}};
 $('nextq').onclick=()=>{hush();if(S.i<S.q.length-1){S.i++;draw()}};
 $('clear').onclick=clearAns;
@@ -513,14 +522,29 @@ function loadVoices(){
   const tw=voices.filter(v=>/zh[-_]TW/i.test(v.lang)),d=voices.find(v=>v.name===P.voice)||tw.find(v=>/HsiaoChen|曉臻/i.test(v.name))||tw[0]||voices[0];if(d)$('voice').value=d.name;
 }
 loadVoices();if(TTS)speechSynthesis.onvoiceschanged=loadVoices;
-function hush(){say++;if(TTS)speechSynthesis.cancel()}
-function speak(t,cb){
-  hush();const id=say,end=()=>{if(id===say&&cb){const f=cb;cb=null;f()}};
+function hush(){say++;unlight();if(TTS)speechSynthesis.cancel()}
+/* 朗讀標示：依語音引擎回報的位置標出詞語，不改動句子內容；引擎沒有回報就不標 */
+const HL=!!(window.CSS&&CSS.highlights&&window.Highlight),SEG=window.Intl&&Intl.Segmenter?new Intl.Segmenter('zh-Hant',{granularity:'word'}):null;
+function unlight(){if(HL)CSS.highlights.delete('tts')}
+function light(t,at,len,off){
+  if(!len&&SEG)for(const g of SEG.segment(t))if(at>=g.index&&at<g.index+g.segment.length)len=g.index+g.segment.length-at;
+  const box=$('sent').firstElementChild,pos=[];if(!box)return;
+  const w=document.createTreeWalker(box,NodeFilter.SHOW_TEXT);
+  for(let n;n=w.nextNode();)for(let i=0;i<n.data.length;i++){
+    if(n.data[i]==='\udb40'){i++;if(pos.length)pos[pos.length-1][2]=i+1;continue} // 注音變體碼併入前一字
+    pos.push([n,i,i+1]);
+  }
+  const a=pos[off+at],b=pos[Math.min(off+at+(len||1),pos.length)-1];if(!a||!b)return;
+  const r=document.createRange();r.setStart(a[0],a[1]);r.setEnd(b[0],b[2]);CSS.highlights.set('tts',new Highlight(r));
+}
+function speak(t,cb,off,seen){
+  hush();const id=say,end=()=>{if(id===say)unlight();if(id===say&&cb){const f=cb;cb=null;f()}};
   if(!TTS){end();return}
   setTimeout(()=>{
     if(id!==say)return;
     if(!/[\u3007\u4e00-\u9fff]/.test(t)){end();return}
     const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';u.rate=P.rate;const v=voices.find(v=>v.name===$('voice').value);if(v)u.voice=v;
+    u.onboundary=e=>{if(id!==say||e.name&&e.name!=='word')return;if(seen)seen();if(HL&&P.hl&&off!=null)light(t,e.charIndex,e.charLength||0,off)};
     u.onend=u.onerror=end;speechSynthesis.speak(u);
     setTimeout(end,2500+t.length*650/P.rate); // 語音引擎沒有回應時，作答仍可繼續
   },40);
@@ -535,14 +559,20 @@ function apply(){
   for(const i of['zy','zy2','zy3']){$(i).setAttribute('aria-pressed',on);$(i).textContent=on?'注音：開':'注音：關'}
   $('fs').value=P.fs;$('oc').value=P.oc;$('rate').value=P.rate;
   $('fs-o').textContent=P.fs+' px';$('oc-o').textContent=P.oc>=20?'全部':P.oc+' 個';$('rate-o').textContent=P.rate.toFixed(1)+' 倍';
+  $('hlb').setAttribute('aria-pressed',P.hl);$('hlb').textContent=P.hl?'標示：開':'標示：關';
+  $('ck').setAttribute('aria-pressed',P.ck);$('ck').textContent=P.ck?'計時：開':'計時：關';$('clock').hidden=!P.ck;
   save();
 }
 $('zy').onclick=$('zy2').onclick=$('zy3').onclick=()=>{P.zy=!zyOn();apply();paintZ();redraw()};
 $('fs').oninput=e=>{P.fs=+e.target.value;apply()};
 $('rate').oninput=e=>{P.rate=+e.target.value;apply()};
-$('oc').oninput=e=>{P.oc=+e.target.value;apply();if(!$('game').hidden&&!S.locked){S.opts=S.q.map(options);if(!S.busy)draw()}};
-$('voice').onchange=e=>{P.voice=e.target.value;save()};
-$('test').onclick=()=>speak('這是朗讀測試，請聽聽看語音速度。');
+$('oc').oninput=e=>{P.oc=+e.target.value;apply();if(!$('game').hidden&&!S.locked){S.opts=S.q.map(options);S.gone=S.q.map(()=>[]);if(!S.busy)draw()}};
+$('ck').onclick=()=>{P.ck=!P.ck;apply()};
+// 打開標示或換語音時試念一次，確認這個語音會回報位置
+function tryVoice(){let ok=false;$('hl-n').hidden=true;speak('這是朗讀測試，請聽聽看語音速度。',()=>{$('hl-n').hidden=!P.hl||ok&&HL},null,()=>ok=true)}
+$('hlb').onclick=()=>{P.hl=!P.hl;apply();if(P.hl)tryVoice();else{$('hl-n').hidden=true;hush()}};
+$('voice').onchange=e=>{P.voice=e.target.value;save();if(P.hl)tryVoice()};
+$('test').onclick=tryVoice;
 $('mode-set').onclick=$('game-set').onclick=()=>$('set').showModal();$('set-x').onclick=()=>$('set').close();
 for(const d of['set','res'])$(d).onclick=e=>{if(e.target===$(d)&&d==='set')$(d).close()};
 
