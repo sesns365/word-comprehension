@@ -161,7 +161,7 @@ main{width:min(1120px,100% - 32px);margin:0 auto;padding:clamp(18px,3vw,34px) 0 
 .zone{display:inline-flex;align-items:center;justify-content:center;min-width:4.6em;min-height:1.75em;margin:4px .25em;border:3px dashed var(--pub);border-radius:12px;vertical-align:middle;background:var(--pubw);cursor:pointer;line-height:1.3}
 .zone.full{border-style:solid;padding:2px 10px;font-weight:700}
 .zy .zone.full{font-weight:400}
-.right .zone{border-color:var(--ok);color:var(--ok);background:#fff}.wrong .zone{border-color:var(--bad);color:var(--bad);background:#fff}
+.right .zone{border-color:var(--ok);color:var(--ok);background:#fff}.right .zone::after{content:'✓';margin-left:.3em;font-family:var(--ui);font-weight:700}.wrong .zone{border-color:var(--bad);color:var(--bad);background:#fff}
 .wait .zone:not(.full){border-color:var(--sun);background:#fff3d6}
 .say{border:0;background:var(--pubw);color:var(--pubd);border-radius:50%;width:48px;height:48px;display:inline-grid;place-items:center;vertical-align:middle;margin-left:6px;padding:0}
 .say svg{width:26px;height:26px;fill:currentColor}
@@ -194,7 +194,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--pub)}
 #game .sent{flex:1 1 auto;max-height:max(46dvh,calc(var(--f)*12));flex-direction:column;gap:6px}
 #game .acts{position:sticky;bottom:0;background:var(--paper);margin-top:auto;padding:12px 0 max(14px,env(safe-area-inset-bottom));min-height:80px}
 #lt{display:none}
-.fb{font-size:24px;font-weight:700;line-height:1.4;font-family:var(--ui)}.right .fb{color:var(--ok)}.wrong .fb{color:var(--bad)}.fb:empty{display:none}
+.fb{font-size:24px;font-weight:700;line-height:1.4;font-family:var(--ui)}.wrong .fb{color:var(--bad)}.fb:empty{display:none}
 .tools{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 28px}
 .sw{border:3px solid var(--line);background:#fff;border-radius:12px;min-height:56px;padding:8px 20px;font-weight:700;font-size:20px}
 .sw[aria-pressed=true]{border-color:var(--pub);background:var(--pubw)}
@@ -395,7 +395,7 @@ function draw(){
   $('num').textContent=`第 ${S.i+1} 題，共 ${S.q.length} 題`;$('pbar').style.width=(S.i+1)/S.q.length*100+'%';
   const box=$('sent');box.className='sent'+(r?(r.ok?' right':' wrong'):'');
   box.innerHTML=`<div>${show(q.s)}<span class="zone${a?' full':''}" id="zone" tabindex="0" role="button" aria-label="${a?'已填：'+esc(a.txt):'空格'}">${a?show(a):''}</span>${show(q.e)}${S.read?`<button class="say" id="say" aria-label="朗讀句子">${SPK}</button>`:''}</div><div class="fb" id="fb" role="status"></div>`;
-  if(r)setZ($('fb'),r.ok?'答對了！':'答錯了');
+  if(r&&!r.ok)setZ($('fb'),'答錯了');
   $('bank').className='bank'+(S.locked?' off':'');
   $('bank').innerHTML=S.opts[S.i].map((w,k)=>`<button class="tok${a&&a.txt===w.txt?' used':''}" data-k="${k}"${S.gone[S.i].includes(k)?' hidden':''}>${show(w)}</button>`).join('');
   $('again').hidden=$('next').hidden=true;
@@ -419,7 +419,7 @@ function put(k){
   const box=$('sent'),z=$('zone'),ok=w.txt===q.w.txt,id=S.i,run=S.t0;
   const alive=()=>S.i===id&&S.t0===run&&!$('game').hidden;
   z.innerHTML=show(w);z.classList.add('full');$('bank').classList.add('off');box.classList.remove('wait');
-  box.classList.add(ok?'right':'wrong');S.full=[q.s,w,q.e];setZ($('fb'),ok?'答對了！':'再試一次');
+  box.classList.add(ok?'right':'wrong');S.full=[q.s,w,q.e];if(ok)z.setAttribute('aria-label','答對：'+w.txt);else setZ($('fb'),'再試一次');
   $('bank').children[k].classList.add('used');$('bank').children[k].classList.remove('sel');
   if(ok){
     ding();
