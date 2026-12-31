@@ -270,7 +270,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--pub)}
 
 <dialog id="set" aria-labelledby="set-h"><div><h2 id="set-h">設定</h2>
 <div class="row"><span>注音</span><button class="b" id="zy2" aria-pressed="false">顯示注音</button></div>
-<div class="row"><label for="fs">字體大小</label><input type="range" id="fs" min="20" max="46" step="1"><output id="fs-o"></output></div>
+<div class="row"><label for="fs">字體大小</label><input type="range" id="fs" min="20" max="64" step="1"><output id="fs-o"></output></div>
 <div class="row"><label for="oc">每題選項數</label><input type="range" id="oc" min="2" max="20" step="1"><output id="oc-o"></output></div>
 <div class="row"><label for="rate">語音速度</label><input type="range" id="rate" min="0.5" max="1.5" step="0.1"><output id="rate-o"></output></div>
 <div class="row"><label for="voice">選擇語音</label><select id="voice"></select></div>
@@ -416,7 +416,22 @@ function draw(){
   $('bank').innerHTML=S.opts[S.i].map((w,k)=>`<button class="tok${a&&a.txt===w.txt?' used':''}" data-k="${k}"${S.gone[S.i].includes(k)?' hidden':''}>${show(w)}</button>`).join('');
   $('again').hidden=$('next').hidden=true;
   $('prev').disabled=S.i===0;$('nextq').disabled=S.i===S.q.length-1;$('clear').disabled=$('submit').disabled=S.locked;
+  fit();
 }
+// 字級超過 46 時，句子太長就自動縮小（最小 46），讓句子和選項留在同一個畫面；空格先以最長的選項預留寬度
+function fit(){
+  if($('game').hidden||!S.q)return;
+  const R=document.documentElement,z=$('zone'),box=$('sent'),set=f=>R.style.setProperty('--fs',f+'px');
+  set(P.fs);if(P.fs<=46||!z)return;
+  for(let f=P.fs;;f=Math.max(46,f-2)){
+    set(f);z.style.minWidth='';
+    z.style.minWidth=Math.max(z.offsetWidth,...[...$('bank').children].map(b=>b.offsetWidth-10))+'px';
+    const ok=R.scrollHeight<=R.clientHeight+2&&box.scrollHeight<=box.clientHeight+2&&R.scrollWidth<=R.clientWidth;
+    if(ok||f===46)break;
+  }
+  z.style.minWidth='';
+}
+addEventListener('resize',()=>fit());
 function redraw(){ // 只換顯示方式，不影響作答狀態
   if($('game').hidden)return;
   if(S.busy){const q=cur();$('zone').innerHTML=S.placed?show(S.placed):'';const d=$('sent').firstElementChild;d.childNodes.forEach(n=>{if(n.nodeType===3)n._k=1});
@@ -582,7 +597,7 @@ function apply(){
   $('fs-o').textContent=P.fs+' px';$('oc-o').textContent=P.oc>=20?'全部':P.oc+' 個';$('rate-o').textContent=P.rate.toFixed(1)+' 倍';
   $('hlb').setAttribute('aria-pressed',P.hl);$('hlb').textContent=P.hl?'標示：開':'標示：關';
   $('ck').setAttribute('aria-pressed',P.ck);$('ck').textContent=P.ck?'計時：開':'計時：關';$('clock').hidden=!P.ck;
-  save();
+  fit();save();
 }
 $('zy').onclick=$('zy2').onclick=$('zy3').onclick=()=>{P.zy=!zyOn();apply();paintZ();redraw()};
 $('fs').oninput=e=>{P.fs=+e.target.value;apply()};
